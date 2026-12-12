@@ -182,6 +182,50 @@ def _skip(result: ReadResult, line_number: int, reason: str) -> None:
         result.skipped_examples.append(SkippedLine(line_number, reason))
 
 
+class _LineParser:
+    """Feeds lines one at a time into a ReadResult. Shared by the batch reader and LogFollower."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.result = ReadResult(path=str(path))
+        self.previous_ts: float | None = None
+        self.first_content_seen = False
+
+    def feed(self, raw_line: str) -> None:
+        result = self.result
+        result.total_lines += 1
+        line_number = result.total_lines
+        line = raw_line.strip()
+        if not line:
+            result.blank_lines += 1
+            return
+
+        if not self.first_content_seen:
+            self.first_content_seen = True
+            if line.startswith(("#separator", "#fields")):
+                raise LogFormatError(
+                    f"{self.path} looks like Zeek's default tab-separated (TSV) format, "
+                    "not JSON. Re-run Zeek with LogAscii::use_json=T."
+                )
+
+        try:
+            obj = json.loads(line)
+        except (json.JSONDecodeError, RecursionError):
+            _skip(result, line_number, "invalid_json")
+            return
+
+        record, reason, issues = parse_record(obj, line_number)
+        if record is None:
+            _skip(result, line_number, reason or "unknown")
+            return
+
+        result.field_issues.update(issues)
+        if self.previous_ts is not None and record.ts < self.previous_ts:
+            result.out_of_order += 1
+        self.previous_ts = record.ts
+        result.records.append(record)
+
+
 def read_conn_log(path: str | Path) -> ReadResult:
     """Read a Zeek JSON conn.log, keeping file order.
 
@@ -190,44 +234,55 @@ def read_conn_log(path: str | Path) -> ReadResult:
     records whose ts is earlier than the previous usable record's ts.
     Anything that needs time order (the detectors) must sort first.
     """
-    path = Path(path)
-    result = ReadResult(path=str(path))
-    previous_ts: float | None = None
-    first_content_seen = False
-
+    parser = _LineParser(Path(path))
     # utf-8-sig drops a byte-order mark if an editor added one;
     # errors="replace" means undecodable bytes become invalid JSON, not a crash.
-    with path.open("r", encoding="utf-8-sig", errors="replace") as handle:
-        for line_number, raw_line in enumerate(handle, start=1):
-            result.total_lines += 1
-            line = raw_line.strip()
-            if not line:
-                result.blank_lines += 1
-                continue
+    with parser.path.open("r", encoding="utf-8-sig", errors="replace") as handle:
+        for raw_line in handle:
+            parser.feed(raw_line)
+    return parser.result
 
-            if not first_content_seen:
-                first_content_seen = True
-                if line.startswith(("#separator", "#fields")):
-                    raise LogFormatError(
-                        f"{path} looks like Zeek's default tab-separated (TSV) format, "
-                        "not JSON. Re-run Zeek with LogAscii::use_json=T."
-                    )
 
-            try:
-                obj = json.loads(line)
-            except (json.JSONDecodeError, RecursionError):
-                _skip(result, line_number, "invalid_json")
-                continue
+class LogFollower:
+    """Reads a conn.log that is still being written, like `tail -f`.
 
-            record, reason, issues = parse_record(obj, line_number)
-            if record is None:
-                _skip(result, line_number, reason or "unknown")
-                continue
+    Each poll() reads only the bytes added since the last poll. A final line
+    without its newline yet is held back until Zeek finishes writing it.
+    If the file becomes shorter than what was already read (replaced or
+    truncated), reading restarts from the beginning with a fresh result.
+    """
 
-            result.field_issues.update(issues)
-            if previous_ts is not None and record.ts < previous_ts:
-                result.out_of_order += 1
-            previous_ts = record.ts
-            result.records.append(record)
+    def __init__(self, path: str | Path) -> None:
+        self.path = Path(path)
+        self.restarts = 0
+        self._reset()
 
-    return result
+    def _reset(self) -> None:
+        self._parser = _LineParser(self.path)
+        self._offset = 0
+        self._pending = b""
+
+    @property
+    def result(self) -> ReadResult:
+        return self._parser.result
+
+    def poll(self) -> int:
+        """Read new complete lines. Returns how many usable records were added.
+
+        Raises OSError if the file cannot be read and LogFormatError if it is TSV.
+        """
+        if self.path.stat().st_size < self._offset:
+            self.restarts += 1
+            self._reset()
+        with self.path.open("rb") as handle:
+            handle.seek(self._offset)
+            data = handle.read()
+        self._offset += len(data)
+        *lines, self._pending = (self._pending + data).split(b"\n")
+        before = len(self.result.records)
+        for raw in lines:
+            text = raw.decode("utf-8", errors="replace")
+            if self.result.total_lines == 0:
+                text = text.removeprefix("\N{BYTE ORDER MARK}")  # same BOM handling as utf-8-sig in read_conn_log
+            self._parser.feed(text)
+        return len(self.result.records) - before

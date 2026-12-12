@@ -4,11 +4,12 @@ A learning project: a Python command-line tool (`nad`) that analyses Zeek JSON
 `conn.log` files generated from recorded lab traffic and flags activity worth
 investigating.
 
-> **Status: Milestone 6.5 (offline dashboard), nad 0.6.0.** `nad summary` describes a
+> **Status: Milestone 8 (live watch), nad 0.7.0.** `nad summary` describes a
 > conn.log. `nad detect` runs three rules: **port scan**, **connection
 > burst** and **large outbound transfer**. `nad evaluate` compares alerts with
 > lab ground truth. `nad report` turns saved alerts (and optionally an
-> evaluation) into one offline HTML page. Alerts are investigation indicators, not proof of an
+> evaluation) into one offline HTML page. `nad watch` follows a conn.log that
+> Zeek is still writing and prints alerts as they appear. Alerts are investigation indicators, not proof of an
 > attack. Default thresholds were **tuned on one lab capture and validated on
 > fresh lab inputs** (see [Validation status](#validation-status)). They are
 > lab results, not rates measured on a real network.
@@ -19,8 +20,10 @@ investigating.
 2. Connection bursts (many connections from one originator in a time window): **implemented**
 3. Large outbound transfers (an internal host sending a lot of data to external hosts): **implemented**
 
-Rule-based only, on recorded logs. The dashboard is a static HTML report
-generated from saved output; there is no machine learning and no live capture.
+Rule-based only, with no machine learning. `nad` never captures packets
+itself: it reads conn.log files, either finished ones or (with `nad watch`) one
+that Zeek is writing in an isolated lab. The dashboard is a static HTML report
+generated from saved output.
 
 ## Setup (Windows PowerShell)
 
@@ -51,6 +54,10 @@ py -m venv .venv
 
 # Build the offline HTML dashboard (--evaluation is optional)
 .\.venv\Scripts\python.exe -m network_anomaly_detector report reports\alerts.json --evaluation reports\evaluation.json --out reports\report.html
+
+# Follow a conn.log Zeek is still writing; Ctrl+C stops and saves the final alerts
+.\.venv\Scripts\python.exe -m network_anomaly_detector watch path\to\conn.log --alerts-out reports\alerts.json
+.\.venv\Scripts\python.exe -m network_anomaly_detector watch path\to\conn.log --interval 5
 ```
 
 Generate the input with Zeek's JSON output, e.g.
@@ -61,7 +68,43 @@ logs or logs with skipped lines); `2` usage error, an input, config, alert,
 ground-truth or evaluation file that is missing, unreadable or invalid, or an
 output file that cannot be written. `nad report` also exits `0` with a warning
 when the evaluation links alert ids that are not in the alerts file (the two
-files probably come from different runs).
+files probably come from different runs). `nad watch` exits `0` when stopped
+with Ctrl+C.
+
+## Live watch (`nad watch`)
+
+`nad watch` follows a growing JSON conn.log, like `tail -f`:
+
+- Every `--interval` seconds (default 2) it reads only the bytes added since
+  the last check. A last line that Zeek has not finished writing is held back
+  until its newline arrives, so it is never counted as invalid JSON.
+- When new records arrive it re-runs the rules on **all** records read so far
+  and prints each alert the first time its id appears. Ids are built from the
+  episode's first connection, so an alert keeps its id as its episode grows.
+- On Ctrl+C it prints a short summary and, with `--alerts-out`, writes the
+  final alert document. That document is **identical to `nad detect`** on the
+  same file (tested by feeding fixtures and the demo log in chunks that cut
+  lines in half). The `--alerts-out` folder is checked before watching starts.
+- If the file gets shorter (replaced or truncated) it starts again from the
+  beginning with a warning. If it briefly cannot be read it warns once and
+  keeps trying. A missing file at start, a TSV log or a bad config exit `2`.
+
+Limits, by design for lab use:
+
+- **Alerts are not instant.** Zeek writes a conn.log line when a connection
+  *ends* (or times out), so an alert appears only after the connections that
+  trigger it have been logged.
+- **Live output is provisional; the final document is authoritative.** The
+  printed text shows an alert as it was when first seen; its counts can grow
+  afterwards. A connection that starts earlier but is logged later can also
+  move an episode's start, giving it a new id, so an alert printed live may be
+  replaced by another in the final result. The summary line shows both counts.
+- Every record is kept in memory and the rules re-run on all of them each
+  time new lines arrive. That is fine for a lab session, not for a
+  long-running sensor.
+- The log is read from the start. Disable Zeek log rotation for the session
+  (`lab/lab8-run.md` shows how): a rotated file is only detected if the new file is
+  smaller than what was already read.
 
 ## Dashboard (`nad report`)
 
@@ -294,11 +337,14 @@ not a rule error.
 
 ## Validation status
 
-Unit tests (192) use synthetic fixtures with documentation-only IP ranges.
+Unit tests (208) use synthetic fixtures with documentation-only IP ranges.
 They cover threshold ±1, inclusive window edges, episode gaps, grouping,
 input order, traffic direction, capture-loss warnings, evidence caps,
-related-alert links, and for `nad report` the embedded data, offline page,
-hostile log text and input errors. The dashboard's in-browser behaviour
+related-alert links, for `nad report` the embedded data, offline page,
+hostile log text and input errors, and for `nad watch` partial lines,
+truncation, a vanishing file, each alert printed once, and a final result
+equal to `nad detect`. `nad watch` has not yet been run against live Zeek
+output in the lab. The dashboard's in-browser behaviour
 (filters, tooltips, theme toggle) has no automated test. A deliberate-bug check (10 injected mistakes, such as
 `>=` changed to `>`, the wrong byte field for external-originated connections,
 or summing connections instead of bytes) was caught by the suite. The same

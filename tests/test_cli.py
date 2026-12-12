@@ -42,7 +42,7 @@ class CliTests(unittest.TestCase):
     def test_version(self) -> None:
         code, out, _ = run_cli(["--version"])
         self.assertEqual(code, 0)
-        self.assertEqual(out.strip(), "nad 0.6.0")
+        self.assertEqual(out.strip(), "nad 0.7.0")
 
     def test_unknown_option_is_rejected(self) -> None:
         code, _, _ = run_cli(["--not-a-real-option"])

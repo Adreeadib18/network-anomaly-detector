@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import asdict
@@ -23,7 +24,7 @@ from .alerts import format_alert_text
 from .config import RULE_NAMES, Config, ConfigError, load_config
 from .engine import run_detectors
 from .evaluation import EvaluationError, evaluate, format_evaluation_text, load_alerts, load_ground_truth
-from .reader import LogFormatError, ReadResult, read_conn_log
+from .reader import LogFollower, LogFormatError, ReadResult, read_conn_log
 from .report import ReportError, build_report, load_report_alerts, load_report_evaluation, unknown_alert_ids
 from .summary import format_summary_text, summarise, utc_iso
 
@@ -50,7 +51,8 @@ def build_parser() -> argparse.ArgumentParser:
             "Analyse Zeek JSON conn.log files from recorded traffic. "
             "'summary' describes a log; 'detect' applies the rule-based detectors "
             "and reports investigation indicators (not proof of an attack); "
-            "'report' turns saved alerts into an offline HTML dashboard."
+            "'report' turns saved alerts into an offline HTML dashboard; "
+            "'watch' follows a conn.log that Zeek is still writing."
         ),
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -109,7 +111,32 @@ def build_parser() -> argparse.ArgumentParser:
     report.add_argument("alerts_json", help="JSON alert document from 'nad detect --alerts-out'")
     report.add_argument("--evaluation", metavar="FILE", help="JSON evaluation from 'nad evaluate --out' to include")
     report.add_argument("--out", metavar="FILE", required=True, help="HTML file to write, e.g. reports\\report.html")
+
+    watch = sub.add_parser(
+        "watch",
+        help="follow a conn.log that Zeek is still writing and print new alerts",
+        description=(
+            "Follow a growing Zeek JSON conn.log (lab use), re-running the rules whenever new "
+            "records arrive and printing each new alert once. Press Ctrl+C to stop; the final "
+            "alerts are then identical to 'nad detect' on the same file."
+        ),
+    )
+    watch.add_argument("conn_log", help="path to the conn.log Zeek is writing (LogAscii::use_json=T)")
+    watch.add_argument(
+        "--config", default=DEFAULT_CONFIG, help=f"path to the config file (default: {DEFAULT_CONFIG})"
+    )
+    watch.add_argument(
+        "--interval", type=_positive_float, default=2.0, help="seconds between checks of the file (default: 2)"
+    )
+    watch.add_argument("--alerts-out", metavar="FILE", help="write the final JSON alert document to FILE on Ctrl+C")
     return parser
+
+
+def _positive_float(text: str) -> float:
+    value = _non_negative_float(text)
+    if value == 0:
+        raise argparse.ArgumentTypeError("must be more than 0")
+    return value
 
 
 def _non_negative_float(text: str) -> float:
@@ -279,6 +306,72 @@ def _run_report(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _run_watch(args: argparse.Namespace) -> int:
+    try:
+        config = load_config(args.config)
+    except ConfigError as exc:
+        print(f"nad: error: config: {exc}", file=sys.stderr)
+        return EXIT_INPUT_ERROR
+    # Fail now rather than after a long session whose alerts could not be saved.
+    if args.alerts_out and not Path(args.alerts_out).resolve().parent.is_dir():
+        print(f"nad: error: cannot write {args.alerts_out}: folder does not exist", file=sys.stderr)
+        return EXIT_INPUT_ERROR
+
+    follower = LogFollower(args.conn_log)
+    printed: set[str] = set()
+    restarts = 0
+    read_failing = False
+    first_poll = True
+    print(f"nad watch: {args.conn_log}  (checking every {args.interval:g} s, Ctrl+C to stop)", flush=True)
+    try:
+        while True:
+            try:
+                added = follower.poll()
+                read_failing = False
+            except LogFormatError as exc:
+                print(f"nad: error: {exc}", file=sys.stderr)
+                return EXIT_INPUT_ERROR
+            except OSError as exc:
+                reason = exc.strerror or exc.__class__.__name__
+                if first_poll:
+                    print(f"nad: error: cannot read {args.conn_log}: {reason}", file=sys.stderr)
+                    return EXIT_INPUT_ERROR
+                if not read_failing:  # warn once per outage, keep trying
+                    print(f"nad: warning: cannot read {args.conn_log}: {reason}; retrying", file=sys.stderr, flush=True)
+                read_failing, added = True, 0
+            first_poll = False
+            if follower.restarts != restarts:
+                restarts = follower.restarts
+                print("nad: warning: the log got shorter (replaced or truncated); reading it again from the start",
+                      file=sys.stderr, flush=True)
+            if added:
+                for alert in run_detectors(follower.result.records, config):
+                    if alert.alert_id not in printed:
+                        printed.add(alert.alert_id)
+                        print("\n" + format_alert_text(alert.to_dict(), len(printed)), flush=True)
+            time.sleep(args.interval)
+    except KeyboardInterrupt:
+        pass
+
+    result = follower.result
+    alerts = run_detectors(result.records, config)
+    doc = build_alert_document(result, config, args.config, alerts)
+    print(
+        f"\nStopped. Usable records: {len(result.records):,}   Skipped lines: {result.skipped_total:,}   "
+        f"Alerts printed live: {len(printed)}   Alerts in final result: {len(alerts)}"
+    )
+    if args.alerts_out:
+        try:
+            Path(args.alerts_out).write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+        except OSError as exc:
+            reason = exc.strerror or exc.__class__.__name__
+            print(f"nad: error: cannot write {args.alerts_out}: {reason}", file=sys.stderr)
+            return EXIT_INPUT_ERROR
+        print(f"JSON alerts written to {args.alerts_out}")
+    _warn_skipped(result, "run 'nad summary' on the log for reasons")
+    return EXIT_OK
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -293,5 +386,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run_evaluate(args)
     if args.command == "report":
         return _run_report(args)
+    if args.command == "watch":
+        return _run_watch(args)
     parser.error(f"unknown command {args.command!r}")
     return EXIT_INPUT_ERROR  # not reached; parser.error exits
