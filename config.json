@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "description": "Default configuration. Thresholds were tuned on lab2 and validated on fresh lab3 inputs (see lab/lab3-validation.md); lab tests, not rates measured on a real network. The pre-lab3 baseline is kept in lab/config-baseline.json. internal_networks follows the lab convention: 172.30.0.0/26 internal, 172.30.0.100 treated as external.",
+  "internal_networks": ["172.30.0.0/26"],
+  "max_evidence_uids": 20,
+  "rules": {
+    "port_scan": {
+      "enabled": true,
+      "distinct_ports_threshold": 100,
+      "window_seconds": 300
+    },
+    "connection_burst": {
+      "enabled": true,
+      "connections_threshold": 120,
+      "window_seconds": 5
+    },
+    "outbound_transfer": {
+      "enabled": true,
+      "bytes_threshold": 50000000,
+      "window_seconds": 300
+    }
+  }
+}

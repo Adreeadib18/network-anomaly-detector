@@ -1,0 +1,17 @@
+{"ts":1700000007.0,"uid":"CSCAN008","id.orig_h":"192.0.2.66","id.orig_p":40008,"id.resp_h":"203.0.113.5","id.resp_p":8,"proto":"tcp","conn_state":"REJ","orig_bytes":0,"resp_bytes":0}
+{"ts":1700000000.0,"uid":"CSCAN001","id.orig_h":"192.0.2.66","id.orig_p":40001,"id.resp_h":"203.0.113.5","id.resp_p":1,"proto":"tcp","conn_state":"REJ","orig_bytes":0,"resp_bytes":0}
+{"ts":1700000001.0,"uid":"CSCAN002","id.orig_h":"192.0.2.66","id.orig_p":40002,"id.resp_h":"203.0.113.5","id.resp_p":2,"proto":"tcp","conn_state":"REJ","orig_bytes":0,"resp_bytes":0}
+{"ts":1700000011.0,"uid":"CSCAN012","id.orig_h":"192.0.2.66","id.orig_p":40012,"id.resp_h":"203.0.113.5","id.resp_p":12,"proto":"tcp","conn_state":"REJ","orig_bytes":0,"resp_bytes":0}
+{"ts":1700000002.0,"uid":"CSCAN003","id.orig_h":"192.0.2.66","id.orig_p":40003,"id.resp_h":"203.0.113.5","id.resp_p":3,"proto":"tcp","conn_state":"REJ","orig_bytes":0,"resp_bytes":0}
+{"ts":1700000003.0,"uid":"CSCAN004","id.orig_h":"192.0.2.66","id.orig_p":40004,"id.resp_h":"203.0.113.5","id.resp_p":4,"proto":"tcp","conn_state":"REJ","orig_bytes":0,"resp_bytes":0}
+{"ts":1700000004.0,"uid":"CSCAN005","id.orig_h":"192.0.2.66","id.orig_p":40005,"id.resp_h":"203.0.113.5","id.resp_p":5,"proto":"tcp","conn_state":"REJ","orig_bytes":0,"resp_bytes":0}
+{"ts":1700000005.0,"uid":"CSCAN006","id.orig_h":"192.0.2.66","id.orig_p":40006,"id.resp_h":"203.0.113.5","id.resp_p":6,"proto":"tcp","conn_state":"REJ","orig_bytes":0,"resp_bytes":0}
+{"ts":1700000006.0,"uid":"CSCAN007","id.orig_h":"192.0.2.66","id.orig_p":40007,"id.resp_h":"203.0.113.5","id.resp_p":7,"proto":"tcp","conn_state":"REJ","orig_bytes":0,"resp_bytes":0}
+{"ts":1700000010.0,"uid":"CSCAN011","id.orig_h":"192.0.2.66","id.orig_p":40011,"id.resp_h":"203.0.113.5","id.resp_p":11,"proto":"tcp","conn_state":"REJ","orig_bytes":0,"resp_bytes":0}
+{"ts":1700000008.0,"uid":"CSCAN009","id.orig_h":"192.0.2.66","id.orig_p":40009,"id.resp_h":"203.0.113.5","id.resp_p":9,"proto":"tcp","conn_state":"REJ","orig_bytes":0,"resp_bytes":0}
+{"ts":1700000009.0,"uid":"CSCAN010","id.orig_h":"192.0.2.66","id.orig_p":40010,"id.resp_h":"203.0.113.5","id.resp_p":10,"proto":"tcp","conn_state":"S0","orig_bytes":0,"resp_bytes":0}
+{"ts":1700000005.5,"uid":"CPING001","id.orig_h":"192.0.2.66","id.orig_p":8,"id.resp_h":"203.0.113.5","id.resp_p":0,"proto":"icmp","conn_state":"OTH","orig_bytes":56,"resp_bytes":56}
+{"ts":1700000020.0,"uid":"CNORM001","id.orig_h":"192.0.2.10","id.orig_p":50001,"id.resp_h":"203.0.113.5","id.resp_p":80,"proto":"tcp","conn_state":"SF","orig_bytes":120,"resp_bytes":900}
+{"ts":1700000021.0,"uid":"CNORM002","id.orig_h":"192.0.2.10","id.orig_p":50002,"id.resp_h":"203.0.113.5","id.resp_p":443,"proto":"tcp","conn_state":"SF","orig_bytes":300,"resp_bytes":5000}
+{"ts":1700000022.0,"uid":"CNORM003","id.orig_h":"192.0.2.10","id.orig_p":50003,"id.resp_h":"203.0.113.5","id.resp_p":53,"proto":"udp","conn_state":"SF","orig_bytes":40,"resp_bytes":120}
+{"ts":1700000023.0,"uid":"CNORM004","id.orig_h":"192.0.2.10","id.orig_p":50004,"id.resp_h":"203.0.113.5","id.resp_p":443,"proto":"tcp","conn_state":"SF","orig_bytes":280,"resp_bytes":4100}

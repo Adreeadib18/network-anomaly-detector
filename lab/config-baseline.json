@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "description": "Lab configuration. Thresholds are PROPOSED starting values, not tuned; see README. internal_networks follows the lab convention: 172.30.0.0/26 internal, 172.30.0.100 treated as external.",
+  "internal_networks": ["172.30.0.0/26"],
+  "max_evidence_uids": 20,
+  "rules": {
+    "port_scan": {
+      "enabled": true,
+      "distinct_ports_threshold": 100,
+      "window_seconds": 60
+    },
+    "connection_burst": {
+      "enabled": true,
+      "connections_threshold": 100,
+      "window_seconds": 10
+    },
+    "outbound_transfer": {
+      "enabled": true,
+      "bytes_threshold": 50000000,
+      "window_seconds": 300
+    }
+  }
+}

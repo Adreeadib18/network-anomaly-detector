@@ -1,0 +1,8 @@
+{"ts":1000.0,"uid":"CVAL001","id.orig_h":"192.0.2.10","id.orig_p":50001,"id.resp_h":"203.0.113.5","id.resp_p":80,"proto":"tcp","conn_state":"SF","duration":0.5,"orig_bytes":100,"resp_bytes":2000,"orig_ip_bytes":300,"resp_ip_bytes":2300,"missed_bytes":0}
+{"ts":1001.5,"uid":"CVAL002","id.orig_h":"192.0.2.10","id.orig_p":50002,"id.resp_h":"203.0.113.5","id.resp_p":443,"proto":"tcp","conn_state":"SF","orig_bytes":300,"resp_bytes":0,"missed_bytes":0}
+{"ts":1000.5,"uid":"CVAL003","id.orig_h":"192.0.2.20","id.orig_p":40001,"id.resp_h":"203.0.113.5","id.resp_p":22,"proto":"tcp","conn_state":"REJ","orig_bytes":0,"resp_bytes":0,"missed_bytes":0}
+{"ts":1002.0,"uid":"CVAL004","id.orig_h":"192.0.2.20","id.orig_p":40002,"id.resp_h":"203.0.113.5","id.resp_p":23,"proto":"tcp","conn_state":"REJ"}
+{"ts":1003.0,"uid":"CVAL005","id.orig_h":"192.0.2.20","id.orig_p":40003,"id.resp_h":"203.0.113.5","id.resp_p":25,"proto":"tcp","conn_state":"REJ","orig_bytes":0,"resp_bytes":0,"missed_bytes":0}
+{"ts":1004.0,"uid":"CVAL006","id.orig_h":"192.0.2.10","id.orig_p":53001,"id.resp_h":"198.51.100.7","id.resp_p":53,"proto":"udp","conn_state":"SF","orig_bytes":40,"resp_bytes":120,"missed_bytes":0}
+{"ts":1005.25,"uid":"CVAL007","id.orig_h":"2001:db8::1","id.orig_p":50100,"id.resp_h":"2001:db8::2","id.resp_p":443,"proto":"tcp","conn_state":"SF","orig_bytes":5000,"resp_bytes":100,"missed_bytes":1200}
+{"ts":1006.0,"uid":"CVAL008","id.orig_h":"192.0.2.30","id.orig_p":8,"id.resp_h":"203.0.113.5","id.resp_p":0,"proto":"icmp","conn_state":"OTH","orig_bytes":64,"resp_bytes":64,"missed_bytes":0}

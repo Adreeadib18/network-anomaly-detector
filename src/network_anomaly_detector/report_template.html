@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>nad dashboard</title>
+<style>
+:root {
+  --bg: #F6F7F9; --surface: #FFFFFF; --sunken: #F0F2F5; --border: #E1E4E9; --grid: #ECEEF1;
+  --ink: #1B1F24; --ink2: #4A525C; --ink3: #6B737D; --accent: #2846A8;
+  --r-port_scan: #2846A8; --r-connection_burst: #0E8FA8; --r-outbound_transfer: #9A5B1E;
+  --good: #1A7F4B; --good-bg: #E7F4EC; --bad: #C62828; --bad-bg: #FBEAEA; --neutral: #5B6470; --neutral-bg: #EEF0F3;
+  --warn-bg: #FFF6E0; --warn-border: #E3B341; --warn-ink: #6B4A00;
+  --shadow: 0 1px 2px rgba(20,24,29,.06);
+}
+[data-theme="dark"] {
+  --bg: #0F1115; --surface: #15181D; --sunken: #1B1F25; --border: #2A2F37; --grid: #22272E;
+  --ink: #E8EBEF; --ink2: #B3BAC3; --ink3: #8A929C; --accent: #A9BCFA;
+  --r-port_scan: #A9BCFA; --r-connection_burst: #1E9DB8; --r-outbound_transfer: #C98545;
+  --good: #4CC38A; --good-bg: #16291F; --bad: #F2665E; --bad-bg: #2E1716; --neutral: #9AA3AE; --neutral-bg: #22272E;
+  --warn-bg: #2A2210; --warn-border: #8A6A1C; --warn-ink: #F0D28A;
+  --shadow: none;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+code, .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12.5px; }
+a { color: var(--accent); text-decoration: none; } a:hover { text-decoration: underline; }
+header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 14px 28px 0; }
+.top { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.brand { font-weight: 700; font-size: 17px; letter-spacing: .2px; }
+.brand small { font-weight: 500; color: var(--ink3); margin-left: 6px; font-size: 13px; }
+.meta { color: var(--ink2); font-size: 13px; display: flex; gap: 18px; flex-wrap: wrap; }
+.meta b { color: var(--ink); font-weight: 600; }
+.spacer { flex: 1; }
+button.ghost { background: transparent; border: 1px solid var(--border); color: var(--ink2); border-radius: 6px; padding: 5px 10px; cursor: pointer; font: inherit; font-size: 13px; }
+button.ghost:hover { color: var(--ink); border-color: var(--ink3); }
+nav { display: flex; gap: 4px; margin-top: 12px; }
+nav a { color: var(--ink2); padding: 9px 14px; border-bottom: 2px solid transparent; font-weight: 500; }
+nav a:hover { color: var(--ink); text-decoration: none; }
+nav a.active { color: var(--ink); border-bottom-color: var(--accent); }
+nav .count { background: var(--sunken); color: var(--ink2); border-radius: 10px; padding: 0 7px; font-size: 12px; margin-left: 6px; }
+.banner { background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-ink); border-radius: 8px; padding: 9px 14px; margin: 18px 28px 0; font-size: 13px; }
+main { padding: 18px 28px 40px; max-width: 1280px; }
+.grid { display: grid; gap: 16px; }
+.tiles { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; box-shadow: var(--shadow); }
+.card h2 { margin: 0 0 4px; font-size: 15px; }
+.card .sub { color: var(--ink3); font-size: 12.5px; margin-bottom: 12px; }
+.tile .label { color: var(--ink2); font-size: 12.5px; }
+.tile .value { font-size: 28px; font-weight: 650; line-height: 1.2; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.tile .hint { color: var(--ink3); font-size: 12px; margin-top: 2px; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; margin-right: 6px; }
+.two { grid-template-columns: 2fr 1fr; align-items: start; }
+.grid.two > .grid { align-content: start; }
+td a.mono { white-space: nowrap; } @media (max-width: 980px) { .two { grid-template-columns: 1fr; } }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th { text-align: left; color: var(--ink3); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .4px; padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+td { padding: 9px 10px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+tr.click { cursor: pointer; } tr.click:hover td, tr.click:focus td { background: var(--sunken); outline: none; }
+td.num, th.num { text-align: right; }
+.muted { color: var(--ink3); }
+.filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+.filters select, .filters input[type=search] { background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 6px; padding: 6px 9px; font: inherit; font-size: 13px; }
+.filters label { color: var(--ink2); font-size: 13px; display: flex; align-items: center; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 5px; border-radius: 12px; padding: 1px 9px; font-size: 12px; font-weight: 600; white-space: nowrap; border: 1px solid var(--border); color: var(--ink2); background: var(--surface); }
+.badge { display: inline-flex; align-items: center; gap: 5px; border-radius: 12px; padding: 1px 9px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.badge.good { color: var(--good); background: var(--good-bg); }
+.badge.bad { color: var(--bad); background: var(--bad-bg); }
+.badge.neutral { color: var(--neutral); background: var(--neutral-bg); }
+.warnicon { color: var(--warn-ink); background: var(--warn-bg); border: 1px solid var(--warn-border); border-radius: 10px; padding: 0 7px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; }
+.kv dt { color: var(--ink3); font-size: 13px; } .kv dd { margin: 0; }
+.warnbox { background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-ink); border-radius: 8px; padding: 10px 14px; margin-top: 12px; }
+.note { color: var(--ink3); font-size: 12.5px; margin-top: 14px; border-top: 1px solid var(--grid); padding-top: 10px; }
+.uids { display: flex; flex-wrap: wrap; gap: 6px; }
+.uids code { background: var(--sunken); border-radius: 4px; padding: 1px 6px; }
+.back { display: inline-block; margin-bottom: 12px; font-size: 13px; }
+.detail-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.detail-head h1 { font-size: 20px; margin: 0; }
+.summary { font-size: 15px; margin: 10px 0 0; }
+.bar-track { background: var(--sunken); border-radius: 4px; height: 8px; min-width: 60px; }
+.bar-fill { height: 8px; border-radius: 4px; }
+/* timeline */
+.tl { position: relative; }
+.tl svg { display: block; width: 100%; height: auto; overflow: visible; }
+.tl .lane-label { fill: var(--ink2); font-size: 12px; }
+.tl .tick { fill: var(--ink3); font-size: 11px; }
+.tl .gridline { stroke: var(--grid); stroke-width: 1; }
+.tl .mark { cursor: pointer; stroke: var(--surface); stroke-width: 2; }
+.tl .mark:hover, .tl .mark:focus { stroke: var(--ink); outline: none; }
+.tooltip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 8px 11px; font-size: 12.5px; box-shadow: 0 4px 14px rgba(0,0,0,.14); max-width: 320px; display: none; z-index: 5; }
+.tooltip b { display: block; margin-bottom: 2px; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; color: var(--ink2); font-size: 12.5px; margin-bottom: 6px; }
+.sr { position: absolute; left: -9999px; }
+.empty { color: var(--ink3); padding: 24px; text-align: center; }
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <div class="brand">nad<small>Network Anomaly Detector</small></div>
+    <div class="meta" id="meta"></div>
+    <div class="spacer"></div>
+    <button class="ghost" id="theme" type="button" aria-label="Toggle dark mode">Dark mode</button>
+  </div>
+  <nav id="nav" aria-label="Sections">
+    <a href="#overview" data-view="overview">Overview</a>
+    <a href="#alerts" data-view="alerts">Alerts<span class="count" id="nav-alerts"></span></a>
+    <a href="#hosts" data-view="hosts">Hosts<span class="count" id="nav-hosts"></span></a>
+    <a href="#evaluation" data-view="evaluation">Evaluation</a>
+  </nav>
+</header>
+<div class="banner" id="banner"></div>
+<main id="main"></main>
+<div class="tooltip" id="tip" role="tooltip"></div>
+
+<script type="application/json" id="alerts-data">__ALERTS__</script>
+<script type="application/json" id="eval-data">__EVALUATION__</script>
+<script>
+"use strict";
+// All values from the logs are inserted with textContent / setAttribute, never innerHTML,
+// because hostnames, uids and other fields come from untrusted input.
+const DOC = JSON.parse(document.getElementById("alerts-data").textContent);
+const EV = JSON.parse(document.getElementById("eval-data").textContent);
+const RULES = ["port_scan", "connection_burst", "outbound_transfer"];
+const RULE_NAME = { port_scan: "Port scan", connection_burst: "Connection burst", outbound_transfer: "Outbound transfer" };
+const ALERTS = DOC.alerts;
+const BY_ID = Object.fromEntries(ALERTS.map(a => [a.alert_id, a]));
+const ruleColor = r => `var(--r-${r})`;
+const subject = a => a.hosts.originator || a.hosts.internal_host || "";
+const nf = n => Number(n).toLocaleString("en-US");
+const hhmmss = s => s.slice(11, 19);
+
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k === "style") e.setAttribute("style", v);
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat(Infinity)) if (kid !== null && kid !== undefined && kid !== false)
+    e.append(kid instanceof Node ? kid : String(kid));
+  return e;
+}
+const svgEl = (tag, attrs) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
+const ruleChip = r => el("span", { class: "chip" }, el("span", { class: "dot", style: `background:${ruleColor(r)}` }), RULE_NAME[r] || r);
+const alertLink = id => el("a", { href: `#alert/${encodeURIComponent(id)}`, class: "mono" }, id);
+
+function fmtValue(key, v) {
+  if (v === null || v === undefined) return el("span", { class: "muted" }, "unknown");
+  if (Array.isArray(v)) return v.length ? v.join(", ") : el("span", { class: "muted" }, "none");
+  if (typeof v === "object") {
+    const entries = Object.entries(v);
+    if (!entries.length) return el("span", { class: "muted" }, "none");
+    return el("span", {}, entries.map(([k, x], i) => [i ? " · " : "", el("span", { class: "mono" }, k), " ", nf(x)]));
+  }
+  if (typeof v === "number") {
+    const s = nf(v);
+    return /bytes/.test(key) && v >= 1e6 ? el("span", {}, s, el("span", { class: "muted" }, ` (${(v / 1e6).toFixed(1)} MB)`)) : s;
+  }
+  return String(v);
+}
+const label = k => k.replace(/_/g, " ").replace(/\bip\b/, "IP").replace(/^./, c => c.toUpperCase());
+const dur = s => `${s < 10 ? Number(s).toFixed(1) : Math.round(s)} s`;
+
+/* ---------- header ---------- */
+function header() {
+  const m = document.getElementById("meta"), inp = DOC.input;
+  m.append(...[el("span", {}, "Input ", el("b", { class: "mono" }, inp.file.split(/[\\/]/).pop())),
+    el("span", {}, el("b", {}, nf(inp.usable_records)), " records", inp.skipped_lines ? ` (${nf(inp.skipped_lines)} skipped)` : ""),
+    inp.first_ts_utc ? el("span", {}, el("b", {}, `${inp.first_ts_utc.slice(0, 10)} ${hhmmss(inp.first_ts_utc)}–${hhmmss(inp.last_ts_utc)}`), " UTC") : null,
+    el("span", {}, `${DOC.tool.name} ${DOC.tool.version}`)].filter(Boolean));
+  document.getElementById("nav-alerts").textContent = ALERTS.length;
+  document.getElementById("nav-hosts").textContent = hostRows().length;
+  const b = document.getElementById("banner");
+  b.append(el("b", {}, "Alerts are investigation indicators, not proof of an attack. "),
+    "Check the evidence uids in conn.log and the context before acting. Generated offline from ", el("span", { class: "mono" }, DOC.tool.name + " " + DOC.tool.version), " output.");
+}
+
+/* ---------- timeline ---------- */
+function timeline(alerts) {
+  const wrap = el("div", { class: "tl" });
+  const t0 = DOC.input.first_ts_utc ? Date.parse(DOC.input.first_ts_utc) / 1000 : Math.min(...alerts.map(a => a.first_seen));
+  const t1 = DOC.input.last_ts_utc ? Date.parse(DOC.input.last_ts_utc) / 1000 : Math.max(...alerts.map(a => a.last_seen));
+  const W = 900, L = 140, R = 16, laneH = 34, top = 6, H = top + RULES.length * laneH + 26;
+  const x = t => L + (t - t0) / Math.max(1, t1 - t0) * (W - L - R);
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Alert timeline by rule" });
+  const span = t1 - t0, step = [60, 120, 300, 600, 900, 1800, 3600, 7200].find(s => span / s <= 8) || 14400;
+  for (let t = Math.ceil(t0 / step) * step; t <= t1; t += step) {
+    svg.append(svgEl("line", { x1: x(t), x2: x(t), y1: top, y2: H - 20, class: "gridline" }));
+    const tx = svgEl("text", { x: x(t), y: H - 4, "text-anchor": "middle", class: "tick" });
+    tx.textContent = new Date(t * 1000).toISOString().slice(11, 16); svg.append(tx);
+  }
+  RULES.forEach((r, i) => {
+    const y = top + i * laneH;
+    const lt = svgEl("text", { x: 0, y: y + laneH / 2 + 4, class: "lane-label" }); lt.textContent = RULE_NAME[r]; svg.append(lt);
+    svg.append(svgEl("line", { x1: L, x2: W - R, y1: y + laneH / 2, y2: y + laneH / 2, class: "gridline" }));
+    for (const a of alerts.filter(a => a.rule === r)) {
+      const x0 = x(a.first_seen), w = Math.max(8, x(a.last_seen) - x0);
+      const m = svgEl("rect", { x: x0, y: y + 8, width: w, height: laneH - 16, rx: 4, fill: ruleColor(r), class: "mark", tabindex: 0,
+        "aria-label": `${RULE_NAME[r]} ${subject(a)} at ${hhmmss(a.first_seen_utc)}` });
+      m.addEventListener("mousemove", ev => showTip(ev, a, wrap));
+      m.addEventListener("focus", ev => showTip(ev, a, wrap));
+      m.addEventListener("mouseleave", hideTip); m.addEventListener("blur", hideTip);
+      m.addEventListener("click", () => { location.hash = `alert/${a.alert_id}`; });
+      m.addEventListener("keydown", ev => { if (ev.key === "Enter") location.hash = `alert/${a.alert_id}`; });
+      svg.append(m);
+    }
+  });
+  wrap.append(svg);
+  return wrap;
+}
+function showTip(ev, a) {
+  const tip = document.getElementById("tip");
+  tip.replaceChildren(el("b", {}, a.title), el("div", {}, `${subject(a)} · ${hhmmss(a.first_seen_utc)}–${hhmmss(a.last_seen_utc)} UTC (${dur(a.duration_seconds)})`),
+    el("div", { class: "muted" }, a.summary.length > 140 ? a.summary.slice(0, 140) + "…" : a.summary),
+    a.warnings.length ? el("div", {}, el("span", { class: "warnicon" }, "⚠ warning")) : "", el("div", { class: "muted" }, "Click to open"));
+  tip.style.display = "block";
+  const rect = ev.target.getBoundingClientRect();
+  const px = ev.clientX ?? rect.left + rect.width / 2, py = ev.clientY ?? rect.top;
+  const left = Math.min(px + 14, window.innerWidth - tip.offsetWidth - 12);
+  tip.style.left = `${left + window.scrollX}px`; tip.style.top = `${py + window.scrollY + 14}px`;
+}
+function hideTip() { document.getElementById("tip").style.display = "none"; }
+
+/* ---------- views ---------- */
+function hostRows() {
+  const m = new Map();
+  for (const a of ALERTS) {
+    const h = subject(a);
+    if (!m.has(h)) m.set(h, { host: h, alerts: [], rules: new Set(), warnings: 0 });
+    const r = m.get(h); r.alerts.push(a); r.rules.add(a.rule); r.warnings += a.warnings.length ? 1 : 0;
+  }
+  return [...m.values()].sort((p, q) => q.alerts.length - p.alerts.length || p.host.localeCompare(q.host, "en", { numeric: true }));
+}
+
+function overview() {
+  const cfg = DOC.config, warn = ALERTS.filter(a => a.warnings.length).length;
+  const related = ALERTS.filter(a => a.related_alert_ids.length).length;
+  const tiles = el("div", { class: "grid tiles" },
+    el("div", { class: "card tile" }, el("div", { class: "label" }, "Alerts"), el("div", { class: "value" }, ALERTS.length), el("div", { class: "hint" }, `${hostRows().length} host(s) involved`)),
+    RULES.map(r => el("a", { class: "card tile", href: `#alerts?rule=${r}`, style: "color:inherit;text-decoration:none" },
+      el("div", { class: "label" }, el("span", { class: "dot", style: `background:${ruleColor(r)}` }), RULE_NAME[r]),
+      el("div", { class: "value" }, ALERTS.filter(a => a.rule === r).length),
+      el("div", { class: "hint" }, cfg.rules[r].enabled ? "alerts · view list" : "rule disabled"))),
+    el("a", { class: "card tile", href: "#alerts?warn=1", style: "color:inherit;text-decoration:none" },
+      el("div", { class: "label" }, "With warnings"), el("div", { class: "value" }, warn), el("div", { class: "hint" }, `${related} alert(s) linked as related`)));
+  const tl = el("div", { class: "card" }, el("h2", {}, "Alert timeline"),
+    el("div", { class: "sub" }, "Each bar is one alert episode, from first to last connection. Hover for details, click to open."),
+    el("div", { class: "legend" }, RULES.map(r => el("span", {}, el("span", { class: "dot", style: `background:${ruleColor(r)}` }), RULE_NAME[r]))),
+    ALERTS.length ? timeline(ALERTS) : el("div", { class: "empty" }, "No alerts in this log."));
+  const thr = el("div", { class: "card" }, el("h2", {}, "Detection settings"), el("div", { class: "sub" }, `From ${cfg.file}`),
+    el("table", {}, el("tbody", {},
+      el("tr", {}, el("td", {}, ruleChip("port_scan")), el("td", { class: "num" }, `${nf(cfg.rules.port_scan.distinct_ports_threshold)} ports / ${cfg.rules.port_scan.window_seconds} s`)),
+      el("tr", {}, el("td", {}, ruleChip("connection_burst")), el("td", { class: "num" }, `${nf(cfg.rules.connection_burst.connections_threshold)} conns / ${cfg.rules.connection_burst.window_seconds} s`)),
+      el("tr", {}, el("td", {}, ruleChip("outbound_transfer")), el("td", { class: "num" }, `${(cfg.rules.outbound_transfer.bytes_threshold / 1e6).toFixed(0)} MB / ${cfg.rules.outbound_transfer.window_seconds} s`)),
+      el("tr", {}, el("td", { class: "muted" }, "Internal networks"), el("td", { class: "num mono" }, cfg.internal_networks.join(", ") || "none")))));
+  const top = el("div", { class: "card" }, el("h2", {}, "Most recent alerts"), alertTable(ALERTS.slice().sort((a, b) => b.first_seen - a.first_seen).slice(0, 5), true));
+  return [tiles, el("div", { class: "grid two", style: "margin-top:16px" }, tl, thr), el("div", { style: "margin-top:16px" }, top)];
+}
+
+function alertTable(rows, compact) {
+  if (!rows.length) return el("div", { class: "empty" }, ALERTS.length ? "No alerts match these filters." : "No alerts in this log.");
+  return el("table", {},
+    el("thead", {}, el("tr", {}, el("th", {}, "First seen (UTC)"), el("th", {}, "Rule"), el("th", {}, "Host"),
+      compact ? null : el("th", { class: "num" }, "Duration"), el("th", {}, "Summary"), el("th", {}, ""))),
+    el("tbody", {}, rows.map(a => el("tr", { class: "click", tabindex: 0,
+        onclick: () => { location.hash = `alert/${a.alert_id}`; }, onkeydown: e => { if (e.key === "Enter") location.hash = `alert/${a.alert_id}`; } },
+      el("td", { class: "mono" }, hhmmss(a.first_seen_utc)), el("td", {}, ruleChip(a.rule)), el("td", { class: "mono" }, subject(a)),
+      compact ? null : el("td", { class: "num" }, dur(a.duration_seconds)),
+      el("td", {}, a.summary.split(";")[0]),
+      el("td", {}, a.warnings.length ? el("span", { class: "warnicon" }, "⚠ warning") : "",
+        a.related_alert_ids.length ? el("span", { class: "chip", style: "margin-left:4px" }, "↔ related") : "")))));
+}
+
+function alertsView(params) {
+  const st = { rule: params.get("rule") || "", host: params.get("host") || "", warn: params.get("warn") === "1" };
+  const box = el("div", {});
+  const sel = el("select", { "aria-label": "Rule" }, el("option", { value: "" }, "All rules"), RULES.map(r => el("option", { value: r, selected: st.rule === r }, RULE_NAME[r])));
+  const q = el("input", { type: "search", placeholder: "Filter by host…", value: st.host, "aria-label": "Host" });
+  const w = el("input", { type: "checkbox", checked: st.warn });
+  const count = el("span", { class: "muted" });
+  const draw = () => {
+    st.rule = sel.value; st.host = q.value.trim(); st.warn = w.checked;
+    const rows = ALERTS.filter(a => (!st.rule || a.rule === st.rule) && (!st.host || subject(a).includes(st.host) || Object.values(a.hosts).some(v => String(v).includes(st.host))) && (!st.warn || a.warnings.length));
+    count.textContent = `${rows.length} of ${ALERTS.length}`;
+    box.replaceChildren(alertTable(rows, false));
+  };
+  sel.addEventListener("change", draw); q.addEventListener("input", draw); w.addEventListener("change", draw);
+  draw();
+  return el("div", { class: "card" }, el("div", { class: "filters" }, sel, q, el("label", {}, w, "Warnings only"), el("span", { class: "spacer" }), count), box);
+}
+
+function alertDetail(id) {
+  const a = BY_ID[id];
+  if (!a) return el("div", { class: "card empty" }, "Alert not found.");
+  const hosts = Object.entries(a.hosts).filter(([k]) => !k.endsWith("_internal")).map(([k, v]) => {
+    const internal = a.hosts[`${k}_internal`];
+    return [el("dt", {}, label(k)), el("dd", {}, el("span", { class: "mono" }, v), internal === undefined ? "" : el("span", { class: "muted" }, internal === true ? "  internal" : internal === false ? "  external" : "  unknown"))];
+  });
+  const ev = a.evidence;
+  return [
+    el("a", { class: "back", href: "#alerts" }, "← All alerts"),
+    el("div", { class: "card" },
+      el("div", { class: "detail-head" }, el("h1", {}, a.title), ruleChip(a.rule), el("span", { class: "muted mono" }, a.alert_id)),
+      el("p", { class: "summary" }, a.summary),
+      a.warnings.map(w => el("div", { class: "warnbox" }, el("b", {}, "⚠ Warning: "), w))),
+    el("div", { class: "grid two", style: "margin-top:16px;grid-template-columns:3fr 2fr" },
+      el("div", { class: "card" }, el("h2", {}, "Observed"), el("div", { class: "sub" }, "What the rule measured in this alert"),
+        el("table", {}, el("tbody", {}, Object.entries(a.observed).map(([k, v]) => el("tr", {}, el("td", { class: "muted", style: "width:42%" }, label(k)), el("td", {}, fmtValue(k, v))))))),
+      el("div", { class: "grid" },
+        el("div", { class: "card" }, el("h2", {}, "When and who"), el("dl", { class: "kv" },
+          el("dt", {}, "First seen"), el("dd", { class: "mono" }, a.first_seen_utc),
+          el("dt", {}, "Last seen"), el("dd", { class: "mono" }, a.last_seen_utc),
+          el("dt", {}, "Duration"), el("dd", {}, dur(a.duration_seconds)), hosts)),
+        el("div", { class: "card" }, el("h2", {}, "Threshold"), el("dl", { class: "kv" },
+          Object.entries(a.threshold).map(([k, v]) => [el("dt", {}, label(k)), el("dd", {}, fmtValue(k, v))]))),
+        a.related_alert_ids.length ? el("div", { class: "card" }, el("h2", {}, "Related alerts"),
+          el("div", { class: "sub" }, "Different rule, same host, overlapping time"),
+          a.related_alert_ids.map(r => el("div", {}, BY_ID[r] ? ruleChip(BY_ID[r].rule) : "", " ", alertLink(r)))) : null)),
+    el("div", { class: "card", style: "margin-top:16px" }, el("h2", {}, "Evidence"),
+      el("div", { class: "sub" }, `${nf(ev.uid_count)} connection uid(s)` + (ev.uids_truncated ? `, first ${ev.uids.length} shown` : "") + ". Search these in conn.log to see the raw records."),
+      el("div", { class: "uids" }, ev.uids.map(u => el("code", {}, u))),
+      el("div", { class: "note" }, a.note)),
+  ];
+}
+
+function hostsView() {
+  const rows = hostRows();
+  return el("div", { class: "card" }, el("h2", {}, "Hosts with alerts"),
+    el("div", { class: "sub" }, "Subject host: the originator, or the internal host for outbound transfers. Click to filter the alert list."),
+    el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Host"), el("th", { class: "num" }, "Alerts"), el("th", {}, "Rules"), el("th", {}, "First seen"), el("th", {}, "Last seen"), el("th", {}, ""))),
+      el("tbody", {}, rows.map(r => el("tr", { class: "click", tabindex: 0, onclick: () => { location.hash = `alerts?host=${encodeURIComponent(r.host)}`; },
+          onkeydown: e => { if (e.key === "Enter") location.hash = `alerts?host=${encodeURIComponent(r.host)}`; } },
+        el("td", { class: "mono" }, r.host), el("td", { class: "num" }, r.alerts.length),
+        el("td", {}, [...r.rules].sort((p, q) => RULES.indexOf(p) - RULES.indexOf(q)).map(x => [ruleChip(x), " "])),
+        el("td", { class: "mono" }, hhmmss(r.alerts.reduce((m, a) => a.first_seen < m.first_seen ? a : m).first_seen_utc)),
+        el("td", { class: "mono" }, hhmmss(r.alerts.reduce((m, a) => a.last_seen > m.last_seen ? a : m).last_seen_utc)),
+        el("td", {}, r.warnings ? el("span", { class: "warnicon" }, "⚠ warning") : ""))))));
+}
+
+const OUTCOME = {
+  detected: ["good", "✓", "detected"], quiet: ["good", "✓", "quiet"],
+  covered: ["neutral", "◐", "covered"], detected_other_rule: ["neutral", "◐", "other rule"],
+  missed: ["bad", "✕", "MISSED"], alerted: ["bad", "✕", "ALERTED"], unlabelled: ["neutral", "–", "unlabelled"] };
+function outcomeBadge(o) { const [c, i, t] = OUTCOME[String(o).toLowerCase()] || ["neutral", "–", o]; return el("span", { class: `badge ${c}` }, i, " ", t); }
+
+function evaluationView() {
+  if (!EV) return el("div", { class: "card empty" }, "No evaluation file was given. Run nad evaluate and pass --evaluation to include it.");
+  const t = EV.totals, sa = t.should_alert, sq = t.should_be_quiet;
+  const bad = (sa.missed || 0) + (sq.alerted || 0);
+  return [
+    el("div", { class: "grid tiles" },
+      el("div", { class: "card tile" }, el("div", { class: "label" }, "Should alert"), el("div", { class: "value" }, `${sa.detected || 0} / ${sa.phases}`), el("div", { class: "hint" }, `detected · ${sa.covered || 0} covered · ${sa.detected_other_rule || 0} other rule · ${sa.missed || 0} missed`)),
+      el("div", { class: "card tile" }, el("div", { class: "label" }, "Should be quiet"), el("div", { class: "value" }, `${sq.quiet || 0} / ${sq.phases}`), el("div", { class: "hint" }, `quiet · ${sq.alerted || 0} alerted`)),
+      el("div", { class: "card tile" }, el("div", { class: "label" }, "Unmatched alerts"), el("div", { class: "value" }, t.alerts_not_matched), el("div", { class: "hint" }, `${t.alerts_ambiguous} ambiguous · tolerance ${EV.tolerance_seconds} s`)),
+      el("div", { class: "card tile" }, el("div", { class: "label" }, "Phases not as expected"), el("div", { class: "value" }, bad), el("div", { class: "hint" }, "MISSED + ALERTED"))),
+    el("div", { class: "card", style: "margin-top:16px" }, el("h2", {}, "Phase outcomes"), el("div", { class: "sub" }, EV.note),
+      el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Phase"), el("th", {}, "Category"), el("th", {}, "Host"), el("th", {}, "Start (UTC)"), el("th", {}, "Intended rule"), el("th", {}, "Outcome"), el("th", {}, "Alerts"))),
+        el("tbody", {}, EV.phases.map(p => el("tr", {},
+          el("td", {}, el("b", {}, p.phase), p.detail ? el("div", { class: "muted", style: "font-size:12px" }, p.detail) : ""),
+          el("td", {}, p.category), el("td", { class: "mono" }, p.source), el("td", { class: "mono" }, hhmmss(p.start_utc)),
+          el("td", {}, p.intended_rule ? ruleChip(p.intended_rule) : el("span", { class: "muted" }, "–")),
+          el("td", {}, outcomeBadge(p.outcome), p.overlapped_by && p.overlapped_by.length ? el("div", { class: "muted", style: "font-size:12px" }, "inside ", p.overlapped_by.map(x => x.alert_id || x).join(", ")) : ""),
+          el("td", {}, p.alerts.length ? p.alerts.map(x => el("div", {}, ruleChip(x.rule), " ", alertLink(x.alert_id))) : el("span", { class: "muted" }, "–")))))))];
+}
+
+/* ---------- router ---------- */
+function route() {
+  hideTip();
+  const raw = decodeURIComponent(location.hash.slice(1)) || "overview";
+  const [path, qs] = raw.split("?");
+  const params = new URLSearchParams(qs || "");
+  const main = document.getElementById("main");
+  let view = path, content;
+  if (path.startsWith("alert/")) { view = "alerts"; content = alertDetail(path.slice(6)); }
+  else if (path === "alerts") content = alertsView(params);
+  else if (path === "hosts") content = hostsView();
+  else if (path === "evaluation") content = evaluationView();
+  else { view = "overview"; content = overview(); }
+  main.replaceChildren(...[content].flat());
+  for (const a of document.querySelectorAll("#nav a")) a.classList.toggle("active", a.dataset.view === view);
+  window.scrollTo(0, 0);
+}
+
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  document.getElementById("theme").textContent = t === "dark" ? "Light mode" : "Dark mode";
+}
+document.getElementById("theme").addEventListener("click", () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
+setTheme(new URLSearchParams(location.search).get("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+header();
+window.addEventListener("hashchange", route);
+route();
+</script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "description": "Candidate settings TUNED ON lab2 (see lab/lab2-sweep.md), frozen before the lab3 run. Not validated until lab3 is evaluated. internal_networks follows the lab convention: 172.30.0.0/26 internal, 172.30.0.100 treated as external.",
+  "internal_networks": ["172.30.0.0/26"],
+  "max_evidence_uids": 20,
+  "rules": {
+    "port_scan": {
+      "enabled": true,
+      "distinct_ports_threshold": 100,
+      "window_seconds": 300
+    },
+    "connection_burst": {
+      "enabled": true,
+      "connections_threshold": 120,
+      "window_seconds": 5
+    },
+    "outbound_transfer": {
+      "enabled": true,
+      "bytes_threshold": 50000000,
+      "window_seconds": 300
+    }
+  }
+}

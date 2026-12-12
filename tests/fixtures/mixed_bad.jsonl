@@ -1,0 +1,13 @@
+{"ts":2000.0,"uid":"CBAD001","id.orig_h":"192.0.2.50","id.resp_h":"192.0.2.60","id.resp_p":80,"proto":"tcp","conn_state":"SF","orig_bytes":10}
+
+this is not json
+[1, 2, 3]
+{"ts":2001.0,"id.orig_h":"192.0.2.50","id.resp_h":"192.0.2.60"}
+{"ts":"2002","uid":"CBAD006","id.orig_h":"192.0.2.50","id.resp_h":"192.0.2.60"}
+{"ts":true,"uid":"CBAD007","id.orig_h":"192.0.2.50","id.resp_h":"192.0.2.60"}
+{"ts":2003.0,"uid":"CBAD008","id.orig_h":"not-an-ip","id.resp_h":"192.0.2.60"}
+{"ts":NaN,"uid":"CBAD009","id.orig_h":"192.0.2.50","id.resp_h":"192.0.2.60"}
+{"uid":"CBAD010","id.orig_h":"192.0.2.50","id.resp_h":"192.0.2.60"}
+{"ts":2004.0,"uid":"CBAD011","id.orig_h":"192.0.2.50","id.resp_h":"192.0.2.60","id.resp_p":70000,"proto":6,"conn_state":null,"orig_bytes":-5,"resp_bytes":12}
+{"ts":2005.0,"uid":"CBAD012",
+

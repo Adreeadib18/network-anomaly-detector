@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "description": "Test-only config: low thresholds so the small fixtures can trigger the rules.",
+  "internal_networks": ["192.0.2.0/24", "2001:db8::/32"],
+  "max_evidence_uids": 5,
+  "rules": {
+    "port_scan": {
+      "enabled": true,
+      "distinct_ports_threshold": 10,
+      "window_seconds": 60
+    },
+    "connection_burst": {
+      "enabled": true,
+      "connections_threshold": 20,
+      "window_seconds": 10
+    },
+    "outbound_transfer": {
+      "enabled": true,
+      "bytes_threshold": 1000000,
+      "window_seconds": 300
+    }
+  }
+}
