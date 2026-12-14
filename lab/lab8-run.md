@@ -161,6 +161,17 @@ unmatched alerts**. This verifies final-output parity for this lab run; the
 1-second tolerance is an evaluation setting, not a measurement of live alert
 latency.
 
+Re-checked on 2026-12-14 from the saved files (no lab re-run):
+`reports\lab8-watch.json` and `reports\lab8-detect.json` (both 5,003 bytes)
+still hash-match, and `nad evaluate` on the watch file again gives 2 of 2
+detected by the intended rule (`connection_burst-693847692151`,
+`outbound_transfer-8fa70c1b6742`), 4 of 4 quiet, 0 unmatched. The B3
+`docker logs` output, the window 1 `Stopped.` line and the alert-delay notes
+were not kept, so live alert delay is not recorded.
+
+Part A: `reports\replay-watch.json` exists, but `replay-detect.json` was not
+saved, so the Part A hash check was not recorded.
+
 ### B6. Clean up (keep `lab-data\lab8`)
 
 ```powershell

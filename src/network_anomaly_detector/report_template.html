@@ -94,6 +94,10 @@ td.num, th.num { text-align: right; }
 .legend { display: flex; gap: 16px; flex-wrap: wrap; color: var(--ink2); font-size: 12.5px; margin-bottom: 6px; }
 .sr { position: absolute; left: -9999px; }
 .empty { color: var(--ink3); padding: 24px; text-align: center; }
+/* live mode (nad watch --dashboard) */
+.live b { color: var(--good); } .live.lost b { color: var(--bad); }
+tr.new td { animation: flash 6s ease-out; }
+@keyframes flash { from { background: var(--warn-bg); } }
 </style>
 </head>
 <body>
@@ -101,6 +105,7 @@ td.num, th.num { text-align: right; }
   <div class="top">
     <div class="brand">nad<small>Network Anomaly Detector</small></div>
     <div class="meta" id="meta"></div>
+    <div class="meta live" id="live" role="status" hidden></div>
     <div class="spacer"></div>
     <button class="ghost" id="theme" type="button" aria-label="Toggle dark mode">Dark mode</button>
   </div>
@@ -121,12 +126,13 @@ td.num, th.num { text-align: right; }
 "use strict";
 // All values from the logs are inserted with textContent / setAttribute, never innerHTML,
 // because hostnames, uids and other fields come from untrusted input.
-const DOC = JSON.parse(document.getElementById("alerts-data").textContent);
+let DOC = JSON.parse(document.getElementById("alerts-data").textContent);
 const EV = JSON.parse(document.getElementById("eval-data").textContent);
+const LIVE = DOC === null;  // served by 'nad watch --dashboard': the data comes from /api/alerts
 const RULES = ["port_scan", "connection_burst", "outbound_transfer"];
 const RULE_NAME = { port_scan: "Port scan", connection_burst: "Connection burst", outbound_transfer: "Outbound transfer" };
-const ALERTS = DOC.alerts;
-const BY_ID = Object.fromEntries(ALERTS.map(a => [a.alert_id, a]));
+let ALERTS = [], BY_ID = {}, NEW = new Set();
+function setDoc(d) { DOC = d; ALERTS = d.alerts; BY_ID = Object.fromEntries(ALERTS.map(a => [a.alert_id, a])); }
 const ruleColor = r => `var(--r-${r})`;
 const subject = a => a.hosts.originator || a.hosts.internal_host || "";
 const nf = n => Number(n).toLocaleString("en-US");
@@ -170,15 +176,17 @@ const dur = s => `${s < 10 ? Number(s).toFixed(1) : Math.round(s)} s`;
 /* ---------- header ---------- */
 function header() {
   const m = document.getElementById("meta"), inp = DOC.input;
-  m.append(...[el("span", {}, "Input ", el("b", { class: "mono" }, inp.file.split(/[\\/]/).pop())),
+  m.replaceChildren(...[el("span", {}, "Input ", el("b", { class: "mono" }, inp.file.split(/[\\/]/).pop())),
     el("span", {}, el("b", {}, nf(inp.usable_records)), " records", inp.skipped_lines ? ` (${nf(inp.skipped_lines)} skipped)` : ""),
     inp.first_ts_utc ? el("span", {}, el("b", {}, `${inp.first_ts_utc.slice(0, 10)} ${hhmmss(inp.first_ts_utc)}–${hhmmss(inp.last_ts_utc)}`), " UTC") : null,
     el("span", {}, `${DOC.tool.name} ${DOC.tool.version}`)].filter(Boolean));
   document.getElementById("nav-alerts").textContent = ALERTS.length;
   document.getElementById("nav-hosts").textContent = hostRows().length;
   const b = document.getElementById("banner");
-  b.append(el("b", {}, "Alerts are investigation indicators, not proof of an attack. "),
-    "Check the evidence uids in conn.log and the context before acting. Generated offline from ", el("span", { class: "mono" }, DOC.tool.name + " " + DOC.tool.version), " output.");
+  b.replaceChildren(el("b", {}, "Alerts are investigation indicators, not proof of an attack. "),
+    "Check the evidence uids in conn.log and the context before acting. ",
+    ...(LIVE ? ["Live view of nad watch: alerts can still change until watch stops; the JSON it saves then is the final result."]
+      : ["Generated offline from ", el("span", { class: "mono" }, DOC.tool.name + " " + DOC.tool.version), " output."]));
 }
 
 /* ---------- timeline ---------- */
@@ -268,7 +276,7 @@ function alertTable(rows, compact) {
   return el("table", {},
     el("thead", {}, el("tr", {}, el("th", {}, "First seen (UTC)"), el("th", {}, "Rule"), el("th", {}, "Host"),
       compact ? null : el("th", { class: "num" }, "Duration"), el("th", {}, "Summary"), el("th", {}, ""))),
-    el("tbody", {}, rows.map(a => el("tr", { class: "click", tabindex: 0,
+    el("tbody", {}, rows.map(a => el("tr", { class: NEW.has(a.alert_id) ? "click new" : "click", tabindex: 0,
         onclick: () => { location.hash = `alert/${a.alert_id}`; }, onkeydown: e => { if (e.key === "Enter") location.hash = `alert/${a.alert_id}`; } },
       el("td", { class: "mono" }, hhmmss(a.first_seen_utc)), el("td", {}, ruleChip(a.rule)), el("td", { class: "mono" }, subject(a)),
       compact ? null : el("td", { class: "num" }, dur(a.duration_seconds)),
@@ -289,6 +297,9 @@ function alertsView(params) {
     const rows = ALERTS.filter(a => (!st.rule || a.rule === st.rule) && (!st.host || subject(a).includes(st.host) || Object.values(a.hosts).some(v => String(v).includes(st.host))) && (!st.warn || a.warnings.length));
     count.textContent = `${rows.length} of ${ALERTS.length}`;
     box.replaceChildren(alertTable(rows, false));
+    // Keep the filters in the URL, so a live refresh (or a reload) shows the same list.
+    const p = new URLSearchParams(Object.entries({ rule: st.rule, host: st.host, warn: st.warn ? "1" : "" }).filter(([, v]) => v));
+    try { history.replaceState(null, "", "#alerts" + (p.size ? "?" + p : "")); } catch (e) { /* some browsers refuse this for file:// pages */ }
   };
   sel.addEventListener("change", draw); q.addEventListener("input", draw); w.addEventListener("change", draw);
   draw();
@@ -370,7 +381,8 @@ function evaluationView() {
 }
 
 /* ---------- router ---------- */
-function route() {
+function route(keepScroll) {
+  if (!DOC) return;  // live mode before the first data
   hideTip();
   const raw = decodeURIComponent(location.hash.slice(1)) || "overview";
   const [path, qs] = raw.split("?");
@@ -384,7 +396,46 @@ function route() {
   else { view = "overview"; content = overview(); }
   main.replaceChildren(...[content].flat());
   for (const a of document.querySelectorAll("#nav a")) a.classList.toggle("active", a.dataset.view === view);
-  window.scrollTo(0, 0);
+  if (!keepScroll) window.scrollTo(0, 0);
+}
+
+/* ---------- live mode ---------- */
+let STATUS = null, lost = false, alertsKey = null;
+function liveTick() {
+  const s = document.getElementById("live");
+  s.classList.toggle("lost", lost);
+  if (!STATUS) { s.replaceChildren(el("b", {}, lost ? "● Cannot reach nad watch" : "● Connecting…")); return; }
+  const ago = Math.max(0, Math.round((Date.now() - Date.parse(STATUS.last_poll_utc)) / 1000));
+  s.replaceChildren(el("span", {}, el("b", {}, lost ? "● Connection lost" : "● Live"),
+    ` · updated ${ago} s ago · ${nf(STATUS.records)} records · ${ALERTS.length} alert(s)`,
+    lost ? " · showing the last data (has nad watch stopped?)" : "",
+    STATUS.restarts ? ` · log restarted ${STATUS.restarts}×` : ""),
+    STATUS.read_error ? el("span", { class: "warnicon" }, `⚠ ${STATUS.read_error}`) : "");
+}
+function rerender() {
+  // Keep focus (and the caret) in a filter box the user is typing in.
+  const f = document.activeElement, keep = f && (f.tagName === "INPUT" || f.tagName === "SELECT") && f.getAttribute("aria-label");
+  route(true);
+  const g = keep && document.querySelector(`#main [aria-label="${keep}"]`);
+  if (g) { g.focus(); if (g.type === "search") g.setSelectionRange(g.value.length, g.value.length); }
+}
+async function refresh() {
+  try {
+    const r = await fetch("/api/alerts", { cache: "no-store" });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const data = await r.json();
+    const key = JSON.stringify(data.document.alerts);
+    const known = BY_ID;
+    STATUS = data.status; lost = false;
+    setDoc(data.document); header();
+    if (key !== alertsKey) {
+      const fresh = alertsKey === null ? new Set() : new Set(ALERTS.map(a => a.alert_id).filter(id => !known[id]));
+      NEW = fresh; setTimeout(() => fresh.clear(), 6000);  // highlight new alerts once, not on every later redraw
+      alertsKey = key; rerender();
+    }
+  } catch (e) { lost = true; }
+  liveTick();
+  setTimeout(refresh, 3000);
 }
 
 function setTheme(t) {
@@ -393,9 +444,15 @@ function setTheme(t) {
 }
 document.getElementById("theme").addEventListener("click", () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
 setTheme(new URLSearchParams(location.search).get("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
-header();
-window.addEventListener("hashchange", route);
-route();
+window.addEventListener("hashchange", () => route());
+if (LIVE) {
+  document.getElementById("live").hidden = false;
+  document.querySelector('#nav a[data-view="evaluation"]').hidden = true;
+  document.getElementById("main").replaceChildren(el("div", { class: "card empty" }, "Connecting to nad watch…"));
+  liveTick(); setInterval(liveTick, 1000); refresh();
+} else {
+  setDoc(DOC); header(); route();
+}
 </script>
 </body>
 </html>

@@ -2,7 +2,8 @@
 
 The page is one self-contained file: the alert document and the optional
 evaluation are embedded as JSON, and a small inline script renders them.
-It makes no network requests.
+It makes no network requests. The same template, with no embedded data, is
+the live page for ``nad watch --dashboard`` (see dashboard.py).
 """
 
 from __future__ import annotations
@@ -86,7 +87,13 @@ def _embed(obj: Any) -> str:
     return text.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
 
-def build_report(doc: dict[str, Any], evaluation: dict[str, Any] | None = None) -> str:
+def build_live_page() -> str:
+    """The page served by 'nad watch --dashboard': no embedded data (null puts the
+    script in live mode), and its CSP also allows fetching /api/alerts from the same origin."""
+    return build_report(None).replace("default-src 'none';", "default-src 'none'; connect-src 'self';", 1)
+
+
+def build_report(doc: dict[str, Any] | None, evaluation: dict[str, Any] | None = None) -> str:
     """Return the dashboard HTML. Deterministic: same inputs, same bytes."""
     template = files(__package__).joinpath(TEMPLATE).read_text(encoding="utf-8")
     try:

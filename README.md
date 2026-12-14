@@ -4,12 +4,13 @@ A learning project: a Python command-line tool (`nad`) that analyses Zeek JSON
 `conn.log` files generated from recorded lab traffic and flags activity worth
 investigating.
 
-> **Status: Milestone 8 (live watch), nad 0.7.0.** `nad summary` describes a
+> **Status: Milestone 9 (live dashboard), nad 0.8.0.** `nad summary` describes a
 > conn.log. `nad detect` runs three rules: **port scan**, **connection
 > burst** and **large outbound transfer**. `nad evaluate` compares alerts with
 > lab ground truth. `nad report` turns saved alerts (and optionally an
 > evaluation) into one offline HTML page. `nad watch` follows a conn.log that
-> Zeek is still writing and prints alerts as they appear. Alerts are investigation indicators, not proof of an
+> Zeek is still writing and prints alerts as they appear; with `--dashboard`
+> it also shows them on a local, read-only browser page. Alerts are investigation indicators, not proof of an
 > attack. Default thresholds were **tuned on one lab capture and validated on
 > fresh lab inputs** (see [Validation status](#validation-status)). They are
 > lab results, not rates measured on a real network.
@@ -22,8 +23,9 @@ investigating.
 
 Rule-based only, with no machine learning. `nad` never captures packets
 itself: it reads conn.log files, either finished ones or (with `nad watch`) one
-that Zeek is writing in an isolated lab. The dashboard is a static HTML report
-generated from saved output.
+that Zeek is writing in an isolated lab. The dashboard is either a static HTML
+report generated from saved output or, with `nad watch --dashboard`, the same
+page served read-only on 127.0.0.1.
 
 ## Setup (Windows PowerShell)
 
@@ -58,6 +60,10 @@ py -m venv .venv
 # Follow a conn.log Zeek is still writing; Ctrl+C stops and saves the final alerts
 .\.venv\Scripts\python.exe -m network_anomaly_detector watch path\to\conn.log --alerts-out reports\alerts.json
 .\.venv\Scripts\python.exe -m network_anomaly_detector watch path\to\conn.log --interval 5
+
+# Same, plus a live page at http://127.0.0.1:8765 (this computer only)
+.\.venv\Scripts\python.exe -m network_anomaly_detector watch path\to\conn.log --dashboard
+.\.venv\Scripts\python.exe -m network_anomaly_detector watch path\to\conn.log --dashboard --port 8800
 ```
 
 Generate the input with Zeek's JSON output, e.g.
@@ -69,7 +75,7 @@ ground-truth or evaluation file that is missing, unreadable or invalid, or an
 output file that cannot be written. `nad report` also exits `0` with a warning
 when the evaluation links alert ids that are not in the alerts file (the two
 files probably come from different runs). `nad watch` exits `0` when stopped
-with Ctrl+C.
+with Ctrl+C, and `2` if `--dashboard` cannot use its port.
 
 ## Live watch (`nad watch`)
 
@@ -105,6 +111,35 @@ Limits, by design for lab use:
 - The log is read from the start. Disable Zeek log rotation for the session
   (`lab/lab8-run.md` shows how): a rotated file is only detected if the new file is
   smaller than what was already read.
+
+## Live dashboard (`nad watch --dashboard`)
+
+`--dashboard` starts a small web server inside `nad watch` and prints its
+address (default `http://127.0.0.1:8765`, change it with `--port`). The page
+is the `nad report` page in live mode: it asks the server for the current
+alerts every 3 seconds and redraws only when they change. New alerts flash
+briefly; filters, the open page and the cursor in a filter box survive a
+refresh. The header shows "Live · updated N s ago", records read, restarts
+and any read error. When `nad watch` stops, the server stops too and the page
+shows "Connection lost · showing the last data". The Evaluation tab is hidden
+in live mode (run `nad evaluate` and `nad report` on the saved file).
+
+Safety:
+
+- Bound to **127.0.0.1 only**, so other computers cannot connect.
+- Read-only: `GET`/`HEAD` on `/` and `/api/alerts`; every other method gets
+  `405`, every other path `404`. There are no buttons that change anything.
+- Requests whose `Host` header is not `127.0.0.1:PORT` or `localhost:PORT`
+  get `403`, so a web page using DNS rebinding cannot read the data. No CORS
+  headers are sent, so other sites cannot read it either.
+- Content Security Policy as for `nad report`, except the page may fetch from
+  its own origin (`connect-src 'self'`). `nosniff`, `no-referrer`,
+  `no-store`, and `frame-ancestors 'none'` on every response.
+- Same limits as `nad watch`: the page is provisional, the `--alerts-out`
+  file is final.
+
+The page shows host addresses from the log. Do not post screenshots of it
+from real networks; redact lab screenshots before publishing.
 
 ## Dashboard (`nad report`)
 
@@ -337,15 +372,38 @@ not a rule error.
 
 ## Validation status
 
-Unit tests (208) use synthetic fixtures with documentation-only IP ranges.
+Unit tests (220) use synthetic fixtures with documentation-only IP ranges.
 They cover threshold ±1, inclusive window edges, episode gaps, grouping,
 input order, traffic direction, capture-loss warnings, evidence caps,
 related-alert links, for `nad report` the embedded data, offline page,
-hostile log text and input errors, and for `nad watch` partial lines,
+hostile log text and input errors, for `nad watch` partial lines,
 truncation, a vanishing file, each alert printed once, and a final result
-equal to `nad detect`. `nad watch` has not yet been run against live Zeek
-output in the lab. The dashboard's in-browser behaviour
-(filters, tooltips, theme toggle) has no automated test. A deliberate-bug check (10 injected mistakes, such as
+equal to `nad detect`, and for `--dashboard` the loopback bind, security
+headers, refused hosts/methods/paths, a port already in use, and an API that
+follows the log and ends equal to the saved file. All 220 pass on Windows
+(Python 3.14). The dashboard's in-browser behaviour (filters, tooltips, theme
+toggle, live refresh) has no automated test.
+
+Live Zeek (lab8, nad 0.7.0): `nad watch` followed the conn.log that Zeek
+wrote live on the isolated lab3 network while the six lab3 burst and
+transfer phases ran. Its saved alerts were byte-identical (SHA256) to
+`nad detect` on the finished log, and `nad evaluate` gave 2 of 2 positive
+phases detected by the intended rule, 4 of 4 benign/near-miss phases quiet,
+0 unmatched alerts. Alert delay after each phase was not recorded. One run;
+details in `lab/lab8-run.md`.
+
+Dashboard replay (nad 0.8.0): `nad watch --dashboard` on the lab8 replay log
+(420 records; its port-scan connections come from the synthetic lab3
+fixture, so no scan traffic was generated). The page showed the 2 port-scan
+alerts, hid the Evaluation tab, and switched to "Connection lost" after
+watch stopped. The `--alerts-out` file was byte-identical (SHA256) to
+`nad detect` on the same log. A second session fed the same fixture into an
+empty log (20 lines every 3 s) with the page open: each port-scan alert
+appeared once the 100th distinct port was logged (printed live with 100
+ports, 160 in the final result, same alert ids as `nad detect`), new rows
+flashed, a host filter kept its text, focus and URL through the refresh,
+and a second `--dashboard` on the busy port exited `2` with a clear error.
+Manual runs, not a browser test suite. A deliberate-bug check (10 injected mistakes, such as
 `>=` changed to `>`, the wrong byte field for external-originated connections,
 or summing connections instead of bytes) was caught by the suite. The same
 check on the evaluator (10 injected mistakes) caught 9; the survivor removes

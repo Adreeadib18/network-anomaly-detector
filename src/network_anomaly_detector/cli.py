@@ -22,10 +22,12 @@ from typing import Any
 from . import __version__
 from .alerts import format_alert_text
 from .config import RULE_NAMES, Config, ConfigError, load_config
+from .dashboard import DEFAULT_PORT, HOST, Snapshot, start_dashboard
 from .engine import run_detectors
 from .evaluation import EvaluationError, evaluate, format_evaluation_text, load_alerts, load_ground_truth
 from .reader import LogFollower, LogFormatError, ReadResult, read_conn_log
-from .report import ReportError, build_report, load_report_alerts, load_report_evaluation, unknown_alert_ids
+from .report import (ReportError, build_live_page, build_report, load_report_alerts, load_report_evaluation,
+                     unknown_alert_ids)
 from .summary import format_summary_text, summarise, utc_iso
 
 EXIT_OK = 0
@@ -129,7 +131,21 @@ def build_parser() -> argparse.ArgumentParser:
         "--interval", type=_positive_float, default=2.0, help="seconds between checks of the file (default: 2)"
     )
     watch.add_argument("--alerts-out", metavar="FILE", help="write the final JSON alert document to FILE on Ctrl+C")
+    watch.add_argument(
+        "--dashboard", action="store_true",
+        help=f"also serve a live dashboard at http://{HOST}:PORT (this computer only, read-only)",
+    )
+    watch.add_argument(
+        "--port", type=_port_number, default=DEFAULT_PORT, help=f"port for --dashboard (default: {DEFAULT_PORT})"
+    )
     return parser
+
+
+def _port_number(text: str) -> int:
+    value = _positive_int(text)
+    if value > 65535:
+        raise argparse.ArgumentTypeError("must be 65535 or less")
+    return value
 
 
 def _positive_float(text: str) -> float:
@@ -317,17 +333,50 @@ def _run_watch(args: argparse.Namespace) -> int:
         print(f"nad: error: cannot write {args.alerts_out}: folder does not exist", file=sys.stderr)
         return EXIT_INPUT_ERROR
 
+    snapshot = server = None
+    if args.dashboard:
+        snapshot = Snapshot()
+        try:
+            server = start_dashboard(snapshot, build_live_page(), args.port)
+        except OSError as exc:
+            reason = exc.strerror or exc.__class__.__name__
+            print(f"nad: error: cannot start the dashboard on {HOST}:{args.port}: {reason} "
+                  "(is another nad watch running? try --port)", file=sys.stderr)
+            return EXIT_INPUT_ERROR
+    print(f"nad watch: {args.conn_log}  (checking every {args.interval:g} s, Ctrl+C to stop)", flush=True)
+    if server:
+        print(f"Dashboard: http://{HOST}:{args.port}  (this computer only; stops with nad watch)", flush=True)
+    try:
+        return _watch(args, config, snapshot)
+    finally:
+        if server:
+            server.shutdown()
+            server.server_close()
+
+
+def _watch(args: argparse.Namespace, config: Config, snapshot: Snapshot | None) -> int:
     follower = LogFollower(args.conn_log)
     printed: set[str] = set()
+    alerts: list = []
     restarts = 0
-    read_failing = False
+    read_error: str | None = None
     first_poll = True
-    print(f"nad watch: {args.conn_log}  (checking every {args.interval:g} s, Ctrl+C to stop)", flush=True)
+
+    def publish() -> None:
+        if snapshot:
+            result = follower.result
+            snapshot.set({
+                "status": {"records": len(result.records), "skipped": result.skipped_total, "restarts": restarts,
+                           "read_error": read_error, "last_poll_utc": utc_iso(time.time())},
+                "document": build_alert_document(result, config, args.config, alerts),
+            })
+
+    publish()  # so the page has something to show before the first poll
     try:
         while True:
             try:
                 added = follower.poll()
-                read_failing = False
+                read_error = None
             except LogFormatError as exc:
                 print(f"nad: error: {exc}", file=sys.stderr)
                 return EXIT_INPUT_ERROR
@@ -336,19 +385,22 @@ def _run_watch(args: argparse.Namespace) -> int:
                 if first_poll:
                     print(f"nad: error: cannot read {args.conn_log}: {reason}", file=sys.stderr)
                     return EXIT_INPUT_ERROR
-                if not read_failing:  # warn once per outage, keep trying
+                if read_error is None:  # warn once per outage, keep trying
                     print(f"nad: warning: cannot read {args.conn_log}: {reason}; retrying", file=sys.stderr, flush=True)
-                read_failing, added = True, 0
+                read_error, added = f"cannot read the log: {reason}; retrying", 0
             first_poll = False
-            if follower.restarts != restarts:
+            restarted = follower.restarts != restarts
+            if restarted:
                 restarts = follower.restarts
                 print("nad: warning: the log got shorter (replaced or truncated); reading it again from the start",
                       file=sys.stderr, flush=True)
-            if added:
-                for alert in run_detectors(follower.result.records, config):
+            if added or restarted:
+                alerts = run_detectors(follower.result.records, config)
+                for alert in alerts:
                     if alert.alert_id not in printed:
                         printed.add(alert.alert_id)
                         print("\n" + format_alert_text(alert.to_dict(), len(printed)), flush=True)
+            publish()
             time.sleep(args.interval)
     except KeyboardInterrupt:
         pass
